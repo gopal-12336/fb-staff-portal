@@ -1,1 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GSPS Staff & Payroll Portal</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
 
+  <!-- Login Screen -->
+  <div id="loginBox" class="login-container">
+    <div class="login-card">
+      <h2>Gyan Sagar Public School</h2>
+      <p>Staff, Leave & Salary Management Portal</p>
+      <input type="text" id="username" placeholder="User ID (admin / staff)" />
+      <input type="password" id="password" placeholder="Password" />
+      <button onclick="login()">Login to Portal</button>
+      <small>Default Admin: <b>admin</b> / <b>gsps123</b> | Staff: <b>staff</b> / <b>1234</b></small>
+    </div>
+  </div>
+
+  <!-- Main Dashboard -->
+  <div id="dashboard" class="hidden">
+    <header class="topbar">
+      <div>
+        <h1>GSPS Staff Portal</h1>
+        <span>Post Gulganj, Bijawar, Chhatarpur (M.P.)</span>
+      </div>
+      <div class="top-actions">
+        <span id="roleBadge" class="badge">Admin</span>
+        <button onclick="loadData()" class="btn-refresh">↻ Refresh</button>
+        <button onclick="logout()" class="btn-logout">Logout</button>
+      </div>
+    </header>
+
+    <!-- Summary Cards -->
+    <section class="stats-grid admin-only">
+      <div class="stat-card">
+        <h3>Total Staff</h3>
+        <p id="totalStaff">0</p>
+      </div>
+      <div class="stat-card">
+        <h3>Total Monthly Payroll</h3>
+        <p id="totalPayroll">₹0</p>
+      </div>
+      <div class="stat-card">
+        <h3>Pending Leaves</h3>
+        <p id="pendingLeaves">0</p>
+      </div>
+    </section>
+
+    <!-- Tabs -->
+    <nav class="tabs">
+      <button class="tab-btn active" onclick="showTab('staffTab', this)">Staff & Salary</button>
+      <button class="tab-btn" onclick="showTab('leaveTab', this)">Leave Requests</button>
+      <button class="tab-btn admin-only" onclick="showTab('addStaffTab', this)">+ Add New Staff</button>
+    </nav>
+
+    <!-- Tab 1: Staff Directory & Salary -->
+    <section id="staffTab" class="tab-content">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Name</th>
+              <th>Post</th>
+              <th>Mobile</th>
+              <th>Basic Salary</th>
+              <th>Leaves</th>
+              <th>Net Salary</th>
+              <th>Slip</th>
+            </tr>
+          </thead>
+          <tbody id="staffTableBody">
+            <tr><td colspan="8" style="text-align:center;">Loading data from Google Sheet...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 2: Leave Management -->
+    <section id="leaveTab" class="tab-content hidden">
+      <div class="form-card">
+        <h3>Apply for Leave</h3>
+        <div class="form-row">
+          <select id="leaveStaffName"></select>
+          <select id="leaveType">
+            <option value="Casual Leave (CL)">Casual Leave (CL)</option>
+            <option value="Medical Leave (ML)">Medical Leave (ML)</option>
+            <option value="Leave Without Pay (LWP)">Leave Without Pay (LWP)</option>
+          </select>
+          <input type="number" id="leaveDays" placeholder="No. of Days" min="1" value="1" />
+          <button onclick="submitLeave()">Submit Leave</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Staff Name</th>
+              <th>Leave Type</th>
+              <th>Days</th>
+              <th>Status</th>
+              <th class="admin-only">Action</th>
+            </tr>
+          </thead>
+          <tbody id="leaveTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 3: Add Staff (Admin Only) -->
+    <section id="addStaffTab" class="tab-content hidden admin-only">
+      <div class="form-card">
+        <h3>Register New Staff Member</h3>
+        <div class="form-grid">
+          <input type="text" id="newId" placeholder="Staff ID (e.g. GSPS-01)" />
+          <input type="text" id="newName" placeholder="Full Name" />
+          <input type="text" id="newPost" placeholder="Post (e.g. TGT Maths, Clerk)" />
+          <input type="text" id="newMobile" placeholder="Mobile Number" />
+          <input type="number" id="newSalary" placeholder="Monthly Basic Salary (₹)" />
+          <button onclick="addNewStaff()">Save to Google Sheet</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Printable Salary Slip Modal -->
+  <div id="slipModal" class="modal hidden">
+    <div class="modal-content" id="printableSlip">
+      <div class="slip-header">
+        <h2>GYAN SAGAR PUBLIC SCHOOL</h2>
+        <p>Post Gulganj, Tehsil Bijawar, Dist. Chhatarpur (M.P.) - 471301</p>
+        <h4>MONTHLY SALARY SLIP</h4>
+      </div>
+      <div id="slipDetails"></div>
+      <div class="slip-footer">
+        <p>Authorized Signatory (Director/Principal)</p>
+      </div>
+      <div class="no-print" style="margin-top:15px; text-align:right;">
+        <button onclick="window.print()">🖨️ Print / Save PDF</button>
+        <button onclick="closeSlip()" class="btn-logout">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="sheet-config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
