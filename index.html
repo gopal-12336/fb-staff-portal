@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GSPS Staff & Payroll Portal</title>
+  <title>GSPS Staff, Attendance & Payroll Portal</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -14,8 +14,9 @@
   <!-- Login Screen -->
   <div id="loginBox" class="login-container">
     <div class="login-card">
+      <div class="school-monogram">GSPS</div>
       <h2>Gyan Sagar Public School</h2>
-      <p>Staff, Attendance & Payroll Portal</p>
+      <p>Post Gulganj, Bijawar, Chhatarpur (M.P.)</p>
       <input type="text" id="username" placeholder="Admin ID or Staff ID (e.g. GSPS-01)" />
       <input type="password" id="password" placeholder="Password" />
       <button id="loginBtn" onclick="login()">Login to Portal</button>
@@ -26,13 +27,16 @@
   <!-- ================= ADMIN DASHBOARD ================= -->
   <div id="adminDashboard" class="hidden">
     <header class="topbar">
-      <div>
-        <h1>GSPS Admin Control Panel</h1>
-        <span>Post Gulganj, Bijawar, Chhatarpur (M.P.)</span>
+      <div class="brand-wrap">
+        <div class="school-monogram sm">GSPS</div>
+        <div>
+          <h1>Gyan Sagar Public School</h1>
+          <span>Admin HRMS & Payroll | Gulganj, Chhatarpur (M.P.)</span>
+        </div>
       </div>
       <div class="top-actions">
         <span class="badge">Principal / Admin</span>
-        <button onclick="loadData()" class="btn-refresh">↻ Sync</button>
+        <button onclick="loadData(true)" class="btn-refresh">↻ Sync</button>
         <button onclick="logout()" class="btn-logout">Logout</button>
       </div>
     </header>
@@ -45,10 +49,11 @@
     </section>
 
     <nav class="tabs">
-      <button class="tab-btn active" onclick="showTab('adminStaffTab', this)">Staff & Salary Manager</button>
-      <button class="tab-btn" onclick="showTab('adminAttTab', this)">Daily Attendance & Photos</button>
-      <button class="tab-btn" onclick="showTab('adminLeaveTab', this)">Leave Approvals</button>
-      <button class="tab-btn" onclick="showTab('adminAddTab', this)">+ Add New Staff</button>
+      <button class="tab-btn active" onclick="showTab('adminStaffTab', this)">Staff & Salary</button>
+      <button class="tab-btn" onclick="showTab('adminAttTab', this)">Attendance & GPS</button>
+      <button class="tab-btn" onclick="showTab('adminLeaveTab', this)">Leave Approvals <span id="leaveBadgeCount" class="pill-count">0</span></button>
+      <button class="tab-btn" onclick="showTab('adminHolidayTab', this)">Holidays</button>
+      <button class="tab-btn" onclick="showTab('adminAddTab', this)">+ Add Staff</button>
     </nav>
 
     <!-- Admin Tab 1: Staff & Salary -->
@@ -72,8 +77,14 @@
       </div>
     </section>
 
-    <!-- Admin Tab 2: Attendance Logs -->
+    <!-- Admin Tab 2: Attendance Logs with Filter & CSV Export -->
     <section id="adminAttTab" class="tab-content hidden">
+      <div class="filter-bar">
+        <input type="text" id="filterAttStaff" placeholder="Search Name or ID..." onkeyup="renderAttendanceTable()" />
+        <input type="text" id="filterAttDate" placeholder="Date (DD/MM/YYYY)..." onkeyup="renderAttendanceTable()" />
+        <button onclick="clearAttFilter()" class="btn-edit">Clear</button>
+        <button onclick="exportAttendanceCSV()" class="btn-in">📥 Download Excel (CSV)</button>
+      </div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -82,9 +93,9 @@
               <th>Staff ID</th>
               <th>Name</th>
               <th>Punch IN</th>
-              <th>IN Selfie</th>
+              <th>IN Selfie & GPS</th>
               <th>Punch OUT</th>
-              <th>OUT Selfie</th>
+              <th>OUT Selfie & GPS</th>
             </tr>
           </thead>
           <tbody id="adminAttBody"></tbody>
@@ -112,7 +123,32 @@
       </div>
     </section>
 
-    <!-- Admin Tab 4: Add Staff -->
+    <!-- Admin Tab 4: Holidays Calendar -->
+    <section id="adminHolidayTab" class="tab-content hidden">
+      <div class="form-card">
+        <h3>Add School Holiday / Event</h3>
+        <div class="form-row">
+          <input type="text" id="holDate" placeholder="Date (e.g. 25/12/2026)" />
+          <input type="text" id="holOccasion" placeholder="Occasion (e.g. Christmas / Winter Break)" />
+          <select id="holType">
+            <option value="Gazetted Holiday">Gazetted Holiday</option>
+            <option value="School Vacation">School Vacation</option>
+            <option value="Sunday / Weekly Off">Sunday / Weekly Off</option>
+          </select>
+          <button onclick="addHoliday()">Add Holiday</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Date</th><th>Occasion</th><th>Type</th><th>Action</th></tr>
+          </thead>
+          <tbody id="adminHolidayBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Admin Tab 5: Add Staff -->
     <section id="adminAddTab" class="tab-content hidden">
       <div class="form-card">
         <h3>Register New Staff</h3>
@@ -132,12 +168,15 @@
   <!-- ================= INDIVIDUAL STAFF PORTAL ================= -->
   <div id="staffDashboard" class="hidden">
     <header class="topbar">
-      <div>
-        <h1 id="staffWelcome">Welcome, Staff</h1>
-        <span id="staffSubInfo">GSPS Staff Profile & Attendance</span>
+      <div class="brand-wrap">
+        <div class="school-monogram sm">GSPS</div>
+        <div>
+          <h1 id="staffWelcome">Welcome, Staff</h1>
+          <span id="staffSubInfo">GSPS Staff Profile & Attendance</span>
+        </div>
       </div>
       <div class="top-actions">
-        <button onclick="loadData()" class="btn-refresh">↻ Sync</button>
+        <button onclick="loadData(true)" class="btn-refresh">↻ Sync</button>
         <button onclick="logout()" class="btn-logout">Logout</button>
       </div>
     </header>
@@ -150,19 +189,26 @@
         <button onclick="openMySlip()" style="width:100%; margin-top:12px;">📄 View / Print Salary Slip</button>
       </div>
 
-      <!-- Direct Punch IN / OUT Card -->
+      <!-- Direct Punch IN / OUT Card with Real-Time Clock & GPS -->
       <div class="profile-card">
-        <h3>Today's Attendance</h3>
-        <div id="todayAttStatus" class="att-status">Checking today's record...</div>
+        <h3>Today's Attendance (Selfie + GPS)</h3>
+        <div id="todayAttStatus" class="att-status">Loading status...</div>
         <div id="todayAttPhotos" class="att-photo-preview"></div>
-        <div class="punch-btns" style="margin-top:15px;">
-          <button id="btnPunchIn" onclick="openCameraModal('IN')" class="btn-in">✅ Punch IN</button>
-          <button id="btnPunchOut" onclick="openCameraModal('OUT')" class="btn-out">🚪 Punch OUT</button>
+
+        <div class="punch-grid" style="margin-top:15px;">
+          <div class="punch-col">
+            <button id="btnPunchIn" onclick="openCameraModal('IN')" class="btn-in">✅ Punch IN</button>
+            <div id="punchInTimeLabel" class="live-time-tag">--:--:--</div>
+          </div>
+          <div class="punch-col">
+            <button id="btnPunchOut" onclick="openCameraModal('OUT')" class="btn-out">🚪 Punch OUT</button>
+            <div id="punchOutTimeLabel" class="live-time-tag">--:--:--</div>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Staff Leave Application Section -->
+    <!-- Staff Leave & Holidays Section -->
     <section class="tab-content">
       <div class="form-card">
         <h3>Apply for Leave</h3>
@@ -176,7 +222,6 @@
           <button id="submitLeaveBtn" onclick="submitStaffLeave()">Submit Leave</button>
         </div>
 
-        <!-- Dynamic LWP Reason or Medical Camera Preview -->
         <div id="leaveExtraBox" class="hidden" style="margin-top:12px;">
           <div id="lwpReasonDiv" class="hidden">
             <input type="text" id="lwpReasonInput" style="width:100%;" placeholder="Leave Without Pay ka reason likhein..." />
@@ -189,7 +234,7 @@
         </div>
       </div>
 
-      <div class="table-wrap">
+      <div class="table-wrap" style="margin-bottom:20px;">
         <table>
           <thead>
             <tr><th>Date</th><th>Leave Type</th><th>Days</th><th>Reason / Report</th><th>Status</th></tr>
@@ -197,13 +242,23 @@
           <tbody id="myLeavesBody"></tbody>
         </table>
       </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Holiday Date</th><th>School Occasion</th><th>Type</th></tr>
+          </thead>
+          <tbody id="staffHolidayBody"></tbody>
+        </table>
+      </div>
     </section>
   </div>
 
-  <!-- ================= SMART CAMERA MODAL (Capture -> Recapture / Submit) ================= -->
+  <!-- ================= SMART CAMERA MODAL ================= -->
   <div id="cameraModal" class="modal hidden">
     <div class="modal-content" style="text-align:center;">
-      <h3 id="camModalTitle" style="color:#1e3a8a; margin-bottom:10px;">Live Camera</h3>
+      <h3 id="camModalTitle" style="color:#1e3a8a; margin-bottom:6px;">Live Camera</h3>
+      <p id="gpsStatusText" style="font-size:12px; color:#059669; margin-bottom:8px;">📍 Fetching GPS location...</p>
       <div class="camera-box">
         <video id="cameraStream" autoplay playsinline></video>
         <img id="capturedPreview" class="hidden" style="width:100%; height:100%; object-fit:cover;" />
@@ -220,7 +275,7 @@
     </div>
   </div>
 
-  <!-- Image Viewer Modal (For Admin to see Medical Report / Selfie Full) -->
+  <!-- Image Viewer Modal -->
   <div id="imgModal" class="modal hidden" onclick="this.classList.add('hidden')">
     <div class="modal-content" style="text-align:center;">
       <img id="fullModalImg" style="max-width:100%; border-radius:8px;" />
@@ -228,10 +283,10 @@
     </div>
   </div>
 
-  <!-- Edit Staff Modal -->
+  <!-- Edit Staff & Bonus/Advance Modal -->
   <div id="editModal" class="modal hidden">
     <div class="modal-content">
-      <h3 style="color:#1e3a8a; margin-bottom:12px;">Edit Staff & Salary Details</h3>
+      <h3 style="color:#1e3a8a; margin-bottom:12px;">Edit Staff & Payroll Adjustments</h3>
       <input type="hidden" id="editRow" />
       <div class="form-grid">
         <label>Name <input type="text" id="editName" /></label>
@@ -240,10 +295,12 @@
         <label>Password <input type="text" id="editPass" /></label>
         <label>Basic Salary (₹) <input type="number" id="editBasic" /></label>
         <label>Approved Leaves <input type="number" id="editLeaves" /></label>
-        <label>Net Salary Override <input type="number" id="editNet" placeholder="Auto if empty" /></label>
+        <label>Bonus / Allowance (+₹) <input type="number" id="editBonus" value="0" /></label>
+        <label>Advance / Penalty (-₹) <input type="number" id="editAdvance" value="0" /></label>
+        <label>Direct Net Override <input type="number" id="editNet" placeholder="Leave blank for auto" /></label>
       </div>
       <div style="margin-top:15px; display:flex; gap:10px; justify-content:flex-end;">
-        <button onclick="saveEditedStaff()" class="btn-refresh">Update</button>
+        <button onclick="saveEditedStaff()" class="btn-refresh">Update Payroll</button>
         <button onclick="closeEditModal()" class="btn-logout">Cancel</button>
       </div>
     </div>
