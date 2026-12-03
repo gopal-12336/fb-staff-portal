@@ -4,12 +4,17 @@ let currentUser = null;
 let staffList = [];
 let leaveList = [];
 let attList = [];
+let holidayList = [];
 
 let videoStream = null;
-let activeCamMode = ""; // "IN", "OUT", or "MEDICAL"
+let activeCamMode = "";
 let tempCapturedBase64 = "";
 let medicalReportBase64 = "";
+let currentGPSString = "Location unavailable";
 let isSubmitting = false;
+let clockInterval = null;
+let todayInDone = false;
+let todayOutDone = false;
 
 function showToast(msg) {
   const t = document.getElementById("toast");
@@ -17,6 +22,35 @@ function showToast(msg) {
   t.classList.remove("hidden");
   clearTimeout(window._toastTimer);
   window._toastTimer = setTimeout(() => t.classList.add("hidden"), 2600);
+}
+
+function getTodayDDMMYYYY() {
+  const d = new Date();
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+function getLiveTime12Hr() {
+  return new Date().toLocaleTimeString('en-US', {
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true
+  });
+}
+
+function startLivePunchClocks() {
+  clearInterval(clockInterval);
+  clockInterval = setInterval(() => {
+    const now = getLiveTime12Hr();
+    if (!todayInDone) {
+      const elIn = document.getElementById("punchInTimeLabel");
+      if (elIn) elIn.innerText = "🕒 " + now;
+    }
+    if (!todayOutDone) {
+      const elOut = document.getElementById("punchOutTimeLabel");
+      if (elOut) elOut.innerText = "🕒 " + now;
+    }
+  }, 1000);
 }
 
 async function login() {
@@ -33,15 +67,16 @@ async function login() {
       currentUser = { role: "admin" };
       document.getElementById("loginBox").classList.add("hidden");
       document.getElementById("adminDashboard").classList.remove("hidden");
-      await loadData();
+      await loadData(false);
       return;
     }
 
-    const res = await fetch(GOOGLE_SHEET_URL);
+    const res = await fetch(GOOGLE_SHEET_URL + "?t=" + Date.now());
     const data = await res.json();
     staffList = data.staff || [];
     leaveList = data.leaves || [];
     attList = data.attendance || [];
+    holidayList = data.holidays || [];
 
     const matched = staffList.find(s =>
       String(s.Staff_ID).trim().toLowerCase() === user.toLowerCase() &&
@@ -57,6 +92,7 @@ async function login() {
     document.getElementById("loginBox").classList.add("hidden");
     document.getElementById("staffDashboard").classList.remove("hidden");
     renderStaffPortal();
+    startLivePunchClocks();
   } catch (e) {
     showToast("Network error! Dobara koshish karein");
   } finally {
@@ -66,6 +102,7 @@ async function login() {
 }
 
 function logout() {
+  clearInterval(clockInterval);
   stopCameraStream();
   location.reload();
 }
@@ -77,19 +114,21 @@ function showTab(tabId, btn) {
   btn.classList.add("active");
 }
 
-async function loadData() {
-  const res = await fetch(GOOGLE_SHEET_URL);
+async function loadData(notify = false) {
+  const res = await fetch(GOOGLE_SHEET_URL + "?t=" + Date.now());
   const data = await res.json();
   staffList = data.staff || [];
   leaveList = data.leaves || [];
   attList = data.attendance || [];
+  holidayList = data.holidays || [];
 
   if (currentUser.role === "admin") {
     renderAdminDashboard();
   } else {
-    currentUser.profile = staffList.find(s => String(s.Staff_ID) === String(currentUser.profile.Staff_ID)) || currentUser.profile;
+    currentUser.profile = staffList.find(s => String(s.Staff_ID).trim() === String(currentUser.profile.Staff_ID).trim()) || currentUser.profile;
     renderStaffPortal();
   }
+  if (notify) showToast("Data synced");
 }
 
 /* ================= ADMIN FUNCTIONS ================= */
@@ -118,42 +157,26 @@ function renderAdminDashboard() {
     `;
   });
 
-  // Attendance Table
-  const attBody = document.getElementById("adminAttBody");
-  attBody.innerHTML = "";
-  const today = new Date().toLocaleDateString('en-IN');
-  let todayCount = 0;
+  renderAttendanceTable();
 
-  [...attList].reverse().forEach(a => {
-    if (String(a.Date) === today) todayCount++;
-    const inImg = a.In_Photo ? `<img src="${a.In_Photo}" class="selfie-thumb" onclick="viewFullImg('${a.In_Photo}')" />` : "-";
-    const outImg = a.Out_Photo ? `<img src="${a.Out_Photo}" class="selfie-thumb" onclick="viewFullImg('${a.Out_Photo}')" />` : "-";
-    attBody.innerHTML += `
-      <tr>
-        <td>${a.Date}</td>
-        <td><b>${a.Staff_ID}</b></td>
-        <td>${a.Name}</td>
-        <td><b>${a.In_Time}</b></td>
-        <td>${inImg}</td>
-        <td><b>${a.Out_Time || "-"}</b></td>
-        <td>${outImg}</td>
-      </tr>
-    `;
-  });
-
-  // Leaves Table (Instant Approve / Reject)
+  // Leaves Table
   const leaveBody = document.getElementById("adminLeaveBody");
   leaveBody.innerHTML = "";
   let pendingCount = 0;
 
-  leaveList.forEach(l => {
-    if (l.Status === "Pending") pendingCount++;
-    const cls = l.Status === "Approved" ? "status-approved" : (l.Status === "Rejected" ? "status-rejected" : "status-pending");
+  if (leaveList.length === 0) {
+    leaveBody.innerHTML = `<tr><td colspan="7" style="text-align:center;">Koi leave request nahi aayi hai.</td></tr>`;
+  }
+
+  [...leaveList].reverse().forEach(l => {
+    const status = String(l.Status || "Pending").trim();
+    if (status === "Pending") pendingCount++;
+    const cls = status === "Approved" ? "status-approved" : (status === "Rejected" ? "status-rejected" : "status-pending");
     const detailCell = (l.Details && String(l.Details).startsWith("data:image"))
       ? `<img src="${l.Details}" class="selfie-thumb" onclick="viewFullImg('${l.Details}')" />`
       : (l.Details || "-");
 
-    const actions = l.Status === "Pending"
+    const actions = status === "Pending"
       ? `<button onclick="handleLeave(this, ${l._row}, '${l.Staff_Name}', ${l.Days}, 'Approved')" class="btn-in">Approve</button>
          <button onclick="handleLeave(this, ${l._row}, '${l.Staff_Name}', ${l.Days}, 'Rejected')" class="btn-out">Reject</button>`
       : "-";
@@ -165,16 +188,86 @@ function renderAdminDashboard() {
         <td>${l.Leave_Type}</td>
         <td>${l.Days}</td>
         <td>${detailCell}</td>
-        <td class="${cls}">${l.Status}</td>
+        <td class="${cls}">${status}</td>
         <td style="display:flex; gap:5px;">${actions}</td>
       </tr>
     `;
   });
 
+  // Holidays Table
+  const holBody = document.getElementById("adminHolidayBody");
+  holBody.innerHTML = "";
+  holidayList.forEach(h => {
+    holBody.innerHTML += `
+      <tr>
+        <td><b>${h.Date}</b></td>
+        <td>${h.Occasion}</td>
+        <td>${h.Type}</td>
+        <td><button onclick="deleteHoliday(${h._row})" class="btn-logout">Del</button></td>
+      </tr>
+    `;
+  });
+
+  const today = getTodayDDMMYYYY();
+  const todayCount = attList.filter(a => String(a.Date).trim() === today).length;
+
   document.getElementById("totalStaff").innerText = staffList.length;
   document.getElementById("totalPayroll").innerText = "₹" + totalPayroll.toLocaleString("en-IN");
   document.getElementById("pendingLeaves").innerText = pendingCount;
+  document.getElementById("leaveBadgeCount").innerText = pendingCount;
   document.getElementById("todayPresent").innerText = todayCount;
+}
+
+function renderAttendanceTable() {
+  const attBody = document.getElementById("adminAttBody");
+  attBody.innerHTML = "";
+  const staffQ = (document.getElementById("filterAttStaff")?.value || "").trim().toLowerCase();
+  const dateQ = (document.getElementById("filterAttDate")?.value || "").trim();
+
+  const filtered = [...attList].reverse().filter(a => {
+    const matchStaff = !staffQ || String(a.Name).toLowerCase().includes(staffQ) || String(a.Staff_ID).toLowerCase().includes(staffQ);
+    const matchDate = !dateQ || String(a.Date).includes(dateQ);
+    return matchStaff && matchDate;
+  });
+
+  filtered.forEach(a => {
+    const inImg = a.In_Photo ? `<img src="${a.In_Photo}" class="selfie-thumb" onclick="viewFullImg('${a.In_Photo}')" />` : "-";
+    const outImg = a.Out_Photo ? `<img src="${a.Out_Photo}" class="selfie-thumb" onclick="viewFullImg('${a.Out_Photo}')" />` : "-";
+    const inLoc = (a.In_Location && a.In_Location.includes(","))
+      ? `<br><a href="https://maps.google.com/?q=${a.In_Location}" target="_blank" class="gps-link">📍 Map</a>` : "";
+    const outLoc = (a.Out_Location && a.Out_Location.includes(","))
+      ? `<br><a href="https://maps.google.com/?q=${a.Out_Location}" target="_blank" class="gps-link">📍 Map</a>` : "";
+
+    attBody.innerHTML += `
+      <tr>
+        <td>${a.Date}</td>
+        <td><b>${a.Staff_ID}</b></td>
+        <td>${a.Name}</td>
+        <td><b>${a.In_Time || "-"}</b></td>
+        <td>${inImg}${inLoc}</td>
+        <td><b>${a.Out_Time || "-"}</b></td>
+        <td>${outImg}${outLoc}</td>
+      </tr>
+    `;
+  });
+}
+
+function clearAttFilter() {
+  document.getElementById("filterAttStaff").value = "";
+  document.getElementById("filterAttDate").value = "";
+  renderAttendanceTable();
+}
+
+function exportAttendanceCSV() {
+  let csv = "Date,Staff_ID,Name,Punch_IN,IN_GPS,Punch_OUT,OUT_GPS\n";
+  attList.forEach(a => {
+    csv += `"${a.Date}","${a.Staff_ID}","${a.Name}","${a.In_Time || "-"}","${a.In_Location || "-"}","${a.Out_Time || "-"}","${a.Out_Location || "-"}"\n`;
+  });
+  const blob = new Blob([csv], { type: "text/csv" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `GSPS_Attendance_${getTodayDDMMYYYY().replace(/\//g, "-")}.csv`;
+  link.click();
 }
 
 async function addNewStaff() {
@@ -212,7 +305,9 @@ function openEditModal(idx) {
   document.getElementById("editPass").value = s.Password || "1234";
   document.getElementById("editBasic").value = s.Basic_Salary;
   document.getElementById("editLeaves").value = s.Leaves_Taken;
-  document.getElementById("editNet").value = s.Net_Salary;
+  document.getElementById("editBonus").value = 0;
+  document.getElementById("editAdvance").value = 0;
+  document.getElementById("editNet").value = "";
   document.getElementById("editModal").classList.remove("hidden");
 }
 
@@ -230,11 +325,13 @@ async function saveEditedStaff() {
     password: document.getElementById("editPass").value.trim(),
     salary: document.getElementById("editBasic").value,
     leaves: document.getElementById("editLeaves").value,
+    bonus: document.getElementById("editBonus").value,
+    advance: document.getElementById("editAdvance").value,
     customNet: document.getElementById("editNet").value
   });
   closeEditModal();
   await loadData();
-  showToast("Details update ho gayi");
+  showToast("Payroll update ho gaya");
 }
 
 async function deleteStaff(row) {
@@ -253,7 +350,26 @@ async function handleLeave(btn, row, staffName, days, status) {
   isSubmitting = false;
 }
 
-/* ================= STAFF PORTAL & SMART CAMERA ================= */
+async function addHoliday() {
+  const date = document.getElementById("holDate").value.trim();
+  const occasion = document.getElementById("holOccasion").value.trim();
+  const type = document.getElementById("holType").value;
+  if (!date || !occasion) return showToast("Date aur Occasion bharein");
+
+  await postToSheet({ action: "addHoliday", date, occasion, type });
+  document.getElementById("holDate").value = "";
+  document.getElementById("holOccasion").value = "";
+  await loadData();
+  showToast("Holiday added");
+}
+
+async function deleteHoliday(row) {
+  await postToSheet({ action: "deleteHoliday", row });
+  await loadData();
+  showToast("Holiday removed");
+}
+
+/* ================= STAFF PORTAL & 1-TIME PUNCH LOCK ================= */
 function renderStaffPortal() {
   const p = currentUser.profile;
   document.getElementById("staffWelcome").innerText = `Welcome, ${p.Name}`;
@@ -268,24 +384,51 @@ function renderStaffPortal() {
     <div class="slip-row" style="color:#1e3a8a; font-size:15px;"><span>Net Payable Salary:</span><b>₹${p.Net_Salary}</b></div>
   `;
 
-  // Today's Attendance Lock & Display
-  const today = new Date().toLocaleDateString('en-IN');
-  const todayRec = attList.find(a => String(a.Date) === today && String(a.Staff_ID) === String(p.Staff_ID));
+  const today = getTodayDDMMYYYY();
+  const todayRec = attList.find(a =>
+    String(a.Date).trim() === today &&
+    String(a.Staff_ID).trim().toLowerCase() === String(p.Staff_ID).trim().toLowerCase()
+  );
+
   const statusEl = document.getElementById("todayAttStatus");
   const photoBox = document.getElementById("todayAttPhotos");
   const btnIn = document.getElementById("btnPunchIn");
   const btnOut = document.getElementById("btnPunchOut");
+  const lblIn = document.getElementById("punchInTimeLabel");
+  const lblOut = document.getElementById("punchOutTimeLabel");
 
   photoBox.innerHTML = "";
+  statusEl.className = "att-status";
+
   if (!todayRec) {
+    todayInDone = false;
+    todayOutDone = false;
     statusEl.innerText = `Date: ${today} | Aaj abhi Punch-IN nahi hua hai`;
     btnIn.disabled = false;
     btnOut.disabled = true;
+    lblIn.classList.remove("recorded");
+    lblOut.classList.remove("recorded");
   } else {
-    const hasOut = todayRec.Out_Time && todayRec.Out_Time !== "-";
-    statusEl.innerText = `Date: ${today} | IN: ${todayRec.In_Time} | OUT: ${hasOut ? todayRec.Out_Time : "Pending"}`;
+    todayInDone = true;
+    const hasOut = todayRec.Out_Time && String(todayRec.Out_Time).trim() !== "-" && String(todayRec.Out_Time).trim() !== "";
+    todayOutDone = hasOut;
+
     btnIn.disabled = true;
-    btnOut.disabled = hasOut;
+    lblIn.innerText = `✅ IN: ${todayRec.In_Time}`;
+    lblIn.classList.add("recorded");
+
+    if (!hasOut) {
+      statusEl.innerText = `Date: ${today} | Punch-IN ho gaya hai, abhi Punch-OUT nahi hua hai`;
+      statusEl.classList.add("partial");
+      btnOut.disabled = false;
+      lblOut.classList.remove("recorded");
+    } else {
+      statusEl.innerText = `Date: ${today} | Aaj ke Punch-IN aur Punch-OUT dono poore ho gaye hain`;
+      statusEl.classList.add("done");
+      btnOut.disabled = true;
+      lblOut.innerText = `🚪 OUT: ${todayRec.Out_Time}`;
+      lblOut.classList.add("recorded");
+    }
 
     if (todayRec.In_Photo) {
       photoBox.innerHTML += `<div style="text-align:center;"><img src="${todayRec.In_Photo}" class="selfie-thumb" /><br><small>IN</small></div>`;
@@ -298,26 +441,58 @@ function renderStaffPortal() {
   // My Leaves
   const myBody = document.getElementById("myLeavesBody");
   myBody.innerHTML = "";
-  const myLeaves = leaveList.filter(l => String(l.Staff_Name).trim() === String(p.Name).trim());
+  const myLeaves = leaveList.filter(l => String(l.Staff_Name).trim().toLowerCase() === String(p.Name).trim().toLowerCase());
   if (myLeaves.length === 0) {
     myBody.innerHTML = `<tr><td colspan="5" style="text-align:center;">Koi leave record nahi hai.</td></tr>`;
   }
-  myLeaves.forEach(l => {
+  [...myLeaves].reverse().forEach(l => {
     const cls = l.Status === "Approved" ? "status-approved" : (l.Status === "Rejected" ? "status-rejected" : "status-pending");
     const det = (l.Details && String(l.Details).startsWith("data:image"))
       ? `<img src="${l.Details}" class="selfie-thumb" onclick="viewFullImg('${l.Details}')" />`
       : (l.Details || "-");
     myBody.innerHTML += `<tr><td>${l.Date}</td><td>${l.Leave_Type}</td><td>${l.Days}</td><td>${det}</td><td class="${cls}">${l.Status}</td></tr>`;
   });
+
+  // Holidays
+  const stHolBody = document.getElementById("staffHolidayBody");
+  stHolBody.innerHTML = "";
+  if (holidayList.length === 0) {
+    stHolBody.innerHTML = `<tr><td colspan="3" style="text-align:center;">No upcoming holidays listed.</td></tr>`;
+  }
+  holidayList.forEach(h => {
+    stHolBody.innerHTML += `<tr><td><b>${h.Date}</b></td><td>${h.Occasion}</td><td>${h.Type}</td></tr>`;
+  });
 }
 
-/* Camera Modal Flow: Open -> Click Photo -> Recapture / Submit */
+/* Camera & GPS Modal Flow */
 async function openCameraModal(mode) {
+  if (mode === "IN" && todayInDone) return showToast("Aaj ka Punch-IN pehle hi ho chuka hai");
+  if (mode === "OUT" && (!todayInDone || todayOutDone)) return;
+
   activeCamMode = mode;
   tempCapturedBase64 = "";
+  currentGPSString = "Location unavailable";
 
   const title = mode === "IN" ? "Punch IN Selfie" : (mode === "OUT" ? "Punch OUT Selfie" : "Capture Medical Report");
   document.getElementById("camModalTitle").innerText = title;
+
+  const gpsEl = document.getElementById("gpsStatusText");
+  if (mode === "MEDICAL") {
+    gpsEl.classList.add("hidden");
+  } else {
+    gpsEl.classList.remove("hidden");
+    gpsEl.innerText = "📍 Fetching GPS location...";
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          currentGPSString = `${pos.coords.latitude.toFixed(5)},${pos.coords.longitude.toFixed(5)}`;
+          gpsEl.innerText = `📍 GPS Locked (${currentGPSString})`;
+        },
+        () => { gpsEl.innerText = "📍 GPS permission off (Selfie active)"; },
+        { enableHighAccuracy: true, timeout: 6000 }
+      );
+    }
+  }
 
   const video = document.getElementById("cameraStream");
   const preview = document.getElementById("capturedPreview");
@@ -326,7 +501,6 @@ async function openCameraModal(mode) {
   document.getElementById("camStep1").classList.remove("hidden");
   document.getElementById("camStep2").classList.add("hidden");
 
-  // Front camera for selfie, Back camera for Medical Report
   const facing = mode === "MEDICAL" ? "environment" : "user";
   video.style.transform = mode === "MEDICAL" ? "none" : "scaleX(-1)";
 
@@ -344,8 +518,8 @@ function captureFrame() {
   const canvas = document.getElementById("photoCanvas");
   const preview = document.getElementById("capturedPreview");
 
-  canvas.width = activeCamMode === "MEDICAL" ? 260 : 180;
-  canvas.height = activeCamMode === "MEDICAL" ? 320 : 140;
+  canvas.width = activeCamMode === "MEDICAL" ? 220 : 160;
+  canvas.height = activeCamMode === "MEDICAL" ? 280 : 120;
   const ctx = canvas.getContext("2d");
 
   if (activeCamMode !== "MEDICAL") {
@@ -353,7 +527,7 @@ function captureFrame() {
     ctx.scale(-1, 1);
   }
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-  tempCapturedBase64 = canvas.toDataURL("image/jpeg", 0.55);
+  tempCapturedBase64 = canvas.toDataURL("image/jpeg", 0.5);
 
   preview.src = tempCapturedBase64;
   video.classList.add("hidden");
@@ -395,16 +569,33 @@ async function confirmCapturedPhoto() {
     return;
   }
 
-  // Instant Punch IN / OUT Submit
   isSubmitting = true;
   const btn = document.getElementById("confirmCamBtn");
   btn.disabled = true;
   btn.innerText = "Saving...";
 
-  const now = new Date();
-  const dateStr = now.toLocaleDateString('en-IN');
-  const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const dateStr = getTodayDDMMYYYY();
+  const timeStr = getLiveTime12Hr();
   const p = currentUser.profile;
+
+  if (activeCamMode === "IN") {
+    todayInDone = true;
+    document.getElementById("btnPunchIn").disabled = true;
+    document.getElementById("btnPunchOut").disabled = false;
+    document.getElementById("punchInTimeLabel").innerText = `✅ IN: ${timeStr}`;
+    document.getElementById("punchInTimeLabel").classList.add("recorded");
+    const st = document.getElementById("todayAttStatus");
+    st.innerText = `Date: ${dateStr} | Punch-IN ho gaya hai, abhi Punch-OUT nahi hua hai`;
+    st.className = "att-status partial";
+  } else {
+    todayOutDone = true;
+    document.getElementById("btnPunchOut").disabled = true;
+    document.getElementById("punchOutTimeLabel").innerText = `🚪 OUT: ${timeStr}`;
+    document.getElementById("punchOutTimeLabel").classList.add("recorded");
+    const st = document.getElementById("todayAttStatus");
+    st.innerText = `Date: ${dateStr} | Aaj ke Punch-IN aur Punch-OUT dono poore ho gaye hain`;
+    st.className = "att-status done";
+  }
 
   await postToSheet({
     action: "punchAttendance",
@@ -413,7 +604,8 @@ async function confirmCapturedPhoto() {
     name: p.Name,
     dateStr: dateStr,
     timeStr: timeStr,
-    photo: tempCapturedBase64
+    photo: tempCapturedBase64,
+    location: currentGPSString
   });
 
   closeCameraModal();
@@ -424,7 +616,7 @@ async function confirmCapturedPhoto() {
   isSubmitting = false;
 }
 
-/* Leave Type Change: LWP Reason / Medical Camera */
+/* Leave Application */
 function onLeaveTypeChange() {
   const val = document.getElementById("staffLeaveType").value;
   const extraBox = document.getElementById("leaveExtraBox");
@@ -463,6 +655,7 @@ async function submitStaffLeave() {
   isSubmitting = true;
   const btn = document.getElementById("submitLeaveBtn");
   btn.disabled = true;
+  btn.innerText = "Sending...";
 
   await postToSheet({ action: "applyLeave", name: p.Name, type, days, details });
 
@@ -472,8 +665,9 @@ async function submitStaffLeave() {
   document.getElementById("medPreviewImg").classList.add("hidden");
 
   await loadData();
-  showToast("Leave request submit ho gayi");
+  showToast("Leave request Admin ko bhej di gayi");
   btn.disabled = false;
+  btn.innerText = "Submit Leave";
   isSubmitting = false;
 }
 
@@ -482,10 +676,10 @@ async function postToSheet(data) {
   await fetch(GOOGLE_SHEET_URL, {
     method: "POST",
     mode: "no-cors",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify(data)
   });
-  await new Promise(r => setTimeout(r, 1200));
+  await new Promise(r => setTimeout(r, 1500));
 }
 
 function viewFullImg(src) {
@@ -502,7 +696,8 @@ function openMySlip() {
 }
 
 function showSlipData(s) {
-  const deduction = Number(s.Basic_Salary) - Number(s.Net_Salary);
+  const diff = Number(s.Net_Salary) - Number(s.Basic_Salary);
+  const adjLabel = diff >= 0 ? `Bonus / Addition:` : `Leave / Advance Deduction:`;
   const month = new Date().toLocaleString("en-IN", { month: "long", year: "numeric" });
 
   document.getElementById("slipDetails").innerHTML = `
@@ -511,8 +706,8 @@ function showSlipData(s) {
     <div class="slip-row"><span>Employee Name:</span><b>${s.Name}</b></div>
     <div class="slip-row"><span>Designation:</span><b>${s.Post}</b></div>
     <div class="slip-row"><span>Basic Salary:</span><b>₹${s.Basic_Salary}</b></div>
-    <div class="slip-row"><span>Leaves Taken:</span><b>${s.Leaves_Taken} Days</b></div>
-    <div class="slip-row"><span>Deduction / Adj.:</span><b>₹${deduction}</b></div>
+    <div class="slip-row"><span>Approved Leaves:</span><b>${s.Leaves_Taken} Days</b></div>
+    <div class="slip-row"><span>${adjLabel}</span><b>${diff >= 0 ? "+ ₹" + diff : "- ₹" + Math.abs(diff)}</b></div>
     <div class="slip-row" style="font-size:16px; color:#1e3a8a;"><span>Net Payable Salary:</span><b>₹${s.Net_Salary}</b></div>
   `;
   document.getElementById("slipModal").classList.remove("hidden");
