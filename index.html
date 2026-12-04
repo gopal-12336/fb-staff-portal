@@ -50,7 +50,7 @@
 
     <nav class="tabs">
       <button class="tab-btn active" onclick="showTab('adminStaffTab', this)">Staff & Salary</button>
-      <button class="tab-btn" onclick="showTab('adminAttTab', this)">Attendance & GPS</button>
+      <button class="tab-btn" onclick="showTab('adminAttTab', this)">Staff-Wise Attendance</button>
       <button class="tab-btn" onclick="showTab('adminLeaveTab', this)">Leave Approvals <span id="leaveBadgeCount" class="pill-count">0</span></button>
       <button class="tab-btn" onclick="showTab('adminHolidayTab', this)">Holidays</button>
       <button class="tab-btn" onclick="showTab('adminAddTab', this)">+ Add Staff</button>
@@ -77,29 +77,41 @@
       </div>
     </section>
 
-    <!-- Admin Tab 2: Attendance Logs with Filter & CSV Export -->
+    <!-- Admin Tab 2: Staff-Wise Attendance Folder & Detail View -->
     <section id="adminAttTab" class="tab-content hidden">
-      <div class="filter-bar">
-        <input type="text" id="filterAttStaff" placeholder="Search Name or ID..." onkeyup="renderAttendanceTable()" />
-        <input type="text" id="filterAttDate" placeholder="Date (DD/MM/YYYY)..." onkeyup="renderAttendanceTable()" />
-        <button onclick="clearAttFilter()" class="btn-edit">Clear</button>
-        <button onclick="exportAttendanceCSV()" class="btn-in">📥 Download Excel (CSV)</button>
+      <!-- View A: List of All Staff Members -->
+      <div id="attStaffFolderView">
+        <div class="filter-bar">
+          <input type="text" id="searchAttStaffCard" placeholder="Search staff member by name or ID..." onkeyup="renderStaffAttendanceFolders()" />
+          <button onclick="exportAttendanceCSV()" class="btn-in">📥 Download All Attendance (Excel CSV)</button>
+        </div>
+        <div id="staffAttCardsGrid" class="staff-folder-grid"></div>
       </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Staff ID</th>
-              <th>Name</th>
-              <th>Punch IN</th>
-              <th>IN Selfie & GPS</th>
-              <th>Punch OUT</th>
-              <th>OUT Selfie & GPS</th>
-            </tr>
-          </thead>
-          <tbody id="adminAttBody"></tbody>
-        </table>
+
+      <!-- View B: Selected Staff Member's Attendance History (Edit / Delete) -->
+      <div id="attStaffDetailView" class="hidden">
+        <div class="detail-header-bar">
+          <button onclick="backToAttFolders()" class="btn-edit">← Back to All Staff</button>
+          <div>
+            <h3 id="selectedAttStaffTitle" style="color:#1e3a8a;">Staff Attendance History</h3>
+            <small id="selectedAttStaffSub" style="color:#64748b;"></small>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Punch IN</th>
+                <th>IN Photo & GPS</th>
+                <th>Punch OUT</th>
+                <th>OUT Photo & GPS</th>
+                <th>Edit / Delete</th>
+              </tr>
+            </thead>
+            <tbody id="selectedStaffAttBody"></tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -198,11 +210,11 @@
         <div class="punch-grid" style="margin-top:15px;">
           <div class="punch-col">
             <button id="btnPunchIn" onclick="openCameraModal('IN')" class="btn-in">✅ Punch IN</button>
-            <div id="punchInTimeLabel" class="live-time-tag">--:--:--</div>
+            <div id="punchInTimeLabel" class="live-time-tag">🕒 --:--:--</div>
           </div>
           <div class="punch-col">
             <button id="btnPunchOut" onclick="openCameraModal('OUT')" class="btn-out">🚪 Punch OUT</button>
-            <div id="punchOutTimeLabel" class="live-time-tag">--:--:--</div>
+            <div id="punchOutTimeLabel" class="live-time-tag">🕒 --:--:--</div>
           </div>
         </div>
       </div>
@@ -271,6 +283,23 @@
       <div id="camStep2" class="punch-btns hidden">
         <button onclick="retakeFrame()" class="btn-edit">🔄 Recapture</button>
         <button id="confirmCamBtn" onclick="confirmCapturedPhoto()" class="btn-in">✅ Submit</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Attendance Record Modal (Admin) -->
+  <div id="editAttModal" class="modal hidden">
+    <div class="modal-content">
+      <h3 style="color:#1e3a8a; margin-bottom:12px;">Edit Attendance Entry</h3>
+      <input type="hidden" id="editAttRow" />
+      <div class="form-grid">
+        <label>Date (DD/MM/YYYY) <input type="text" id="editAttDate" /></label>
+        <label>Punch IN Time <input type="text" id="editAttIn" placeholder="e.g. 09:15:00 AM" /></label>
+        <label>Punch OUT Time <input type="text" id="editAttOut" placeholder="e.g. 03:30:00 PM or -" /></label>
+      </div>
+      <div style="margin-top:15px; display:flex; gap:10px; justify-content:flex-end;">
+        <button onclick="saveEditedAttendance()" class="btn-refresh">Save Changes</button>
+        <button onclick="closeEditAttModal()" class="btn-logout">Cancel</button>
       </div>
     </div>
   </div>
