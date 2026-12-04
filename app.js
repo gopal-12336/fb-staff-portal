@@ -15,6 +15,7 @@ let isSubmitting = false;
 let clockInterval = null;
 let todayInDone = false;
 let todayOutDone = false;
+let selectedAttStaffId = null;
 
 function showToast(msg) {
   const t = document.getElementById("toast");
@@ -22,6 +23,13 @@ function showToast(msg) {
   t.classList.remove("hidden");
   clearTimeout(window._toastTimer);
   window._toastTimer = setTimeout(() => t.classList.add("hidden"), 2600);
+}
+
+// Universal Date Normalizer (matches 04/12/2026 and 4/12/2026 equally)
+function normDate(d) {
+  const parts = String(d || "").trim().split(/[\/\-]/);
+  if (parts.length !== 3) return String(d || "").trim();
+  return `${Number(parts[0])}/${Number(parts[1])}/${Number(parts[2])}`;
 }
 
 function getTodayDDMMYYYY() {
@@ -40,17 +48,15 @@ function getLiveTime12Hr() {
 
 function startLivePunchClocks() {
   clearInterval(clockInterval);
-  clockInterval = setInterval(() => {
+  const tick = () => {
     const now = getLiveTime12Hr();
-    if (!todayInDone) {
-      const elIn = document.getElementById("punchInTimeLabel");
-      if (elIn) elIn.innerText = "🕒 " + now;
-    }
-    if (!todayOutDone) {
-      const elOut = document.getElementById("punchOutTimeLabel");
-      if (elOut) elOut.innerText = "🕒 " + now;
-    }
-  }, 1000);
+    const elIn = document.getElementById("punchInTimeLabel");
+    const elOut = document.getElementById("punchOutTimeLabel");
+    if (!todayInDone && elIn) elIn.innerText = "🕒 " + now;
+    if (!todayOutDone && elOut) elOut.innerText = "🕒 " + now;
+  };
+  tick();
+  clockInterval = setInterval(tick, 1000);
 }
 
 async function login() {
@@ -124,8 +130,9 @@ async function loadData(notify = false) {
 
   if (currentUser.role === "admin") {
     renderAdminDashboard();
+    if (selectedAttStaffId) openStaffAttendanceDetail(selectedAttStaffId);
   } else {
-    currentUser.profile = staffList.find(s => String(s.Staff_ID).trim() === String(currentUser.profile.Staff_ID).trim()) || currentUser.profile;
+    currentUser.profile = staffList.find(s => String(s.Staff_ID).trim().toLowerCase() === String(currentUser.profile.Staff_ID).trim().toLowerCase()) || currentUser.profile;
     renderStaffPortal();
   }
   if (notify) showToast("Data synced");
@@ -157,7 +164,7 @@ function renderAdminDashboard() {
     `;
   });
 
-  renderAttendanceTable();
+  renderStaffAttendanceFolders();
 
   // Leaves Table
   const leaveBody = document.getElementById("adminLeaveBody");
@@ -165,7 +172,7 @@ function renderAdminDashboard() {
   let pendingCount = 0;
 
   if (leaveList.length === 0) {
-    leaveBody.innerHTML = `<tr><td colspan="7" style="text-align:center;">Koi leave request nahi aayi hai.</td></tr>`;
+    leaveBody.innerHTML = `<tr><td colspan="7" style="text-align:center;">Abhi koi leave request nahi hai.</td></tr>`;
   }
 
   [...leaveList].reverse().forEach(l => {
@@ -208,8 +215,8 @@ function renderAdminDashboard() {
     `;
   });
 
-  const today = getTodayDDMMYYYY();
-  const todayCount = attList.filter(a => String(a.Date).trim() === today).length;
+  const todayNorm = normDate(getTodayDDMMYYYY());
+  const todayCount = attList.filter(a => normDate(a.Date) === todayNorm).length;
 
   document.getElementById("totalStaff").innerText = staffList.length;
   document.getElementById("totalPayroll").innerText = "₹" + totalPayroll.toLocaleString("en-IN");
@@ -218,19 +225,66 @@ function renderAdminDashboard() {
   document.getElementById("todayPresent").innerText = todayCount;
 }
 
-function renderAttendanceTable() {
-  const attBody = document.getElementById("adminAttBody");
-  attBody.innerHTML = "";
-  const staffQ = (document.getElementById("filterAttStaff")?.value || "").trim().toLowerCase();
-  const dateQ = (document.getElementById("filterAttDate")?.value || "").trim();
+/* Staff-Wise Attendance Folder View (Admin) */
+function renderStaffAttendanceFolders() {
+  const grid = document.getElementById("staffAttCardsGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  const q = (document.getElementById("searchAttStaffCard")?.value || "").trim().toLowerCase();
+  const todayNorm = normDate(getTodayDDMMYYYY());
 
-  const filtered = [...attList].reverse().filter(a => {
-    const matchStaff = !staffQ || String(a.Name).toLowerCase().includes(staffQ) || String(a.Staff_ID).toLowerCase().includes(staffQ);
-    const matchDate = !dateQ || String(a.Date).includes(dateQ);
-    return matchStaff && matchDate;
+  const filteredStaff = staffList.filter(s =>
+    !q || String(s.Name).toLowerCase().includes(q) || String(s.Staff_ID).toLowerCase().includes(q)
+  );
+
+  if (filteredStaff.length === 0) {
+    grid.innerHTML = `<p style="color:#64748b;">Koi staff member nahi mila.</p>`;
+    return;
+  }
+
+  filteredStaff.forEach(s => {
+    const records = attList.filter(a => String(a.Staff_ID).trim().toLowerCase() === String(s.Staff_ID).trim().toLowerCase());
+    const todayRec = records.find(a => normDate(a.Date) === todayNorm);
+    const todayBadge = todayRec
+      ? `<span style="color:#059669;">✅ Today: IN ${todayRec.In_Time}${todayRec.Out_Time && todayRec.Out_Time !== "-" ? " | OUT " + todayRec.Out_Time : ""}</span>`
+      : `<span style="color:#dc2626;">Absent Today</span>`;
+
+    grid.innerHTML += `
+      <div class="folder-card" onclick="openStaffAttendanceDetail('${s.Staff_ID}')">
+        <h4>${s.Name}</h4>
+        <p>${s.Post} • ID: <b>${s.Staff_ID}</b></p>
+        <div class="folder-meta">
+          <span>Total Days: ${records.length}</span>
+          <span>Open →</span>
+        </div>
+        <div style="margin-top:8px; font-size:12px;">${todayBadge}</div>
+      </div>
+    `;
   });
+}
 
-  filtered.forEach(a => {
+function openStaffAttendanceDetail(staffId) {
+  selectedAttStaffId = staffId;
+  const staff = staffList.find(s => String(s.Staff_ID).trim().toLowerCase() === String(staffId).trim().toLowerCase());
+  document.getElementById("attStaffFolderView").classList.add("hidden");
+  document.getElementById("attStaffDetailView").classList.remove("hidden");
+
+  document.getElementById("selectedAttStaffTitle").innerText = staff ? `${staff.Name} (${staff.Staff_ID})` : staffId;
+  document.getElementById("selectedAttStaffSub").innerText = staff ? `${staff.Post} | Mobile: ${staff.Mobile}` : "";
+
+  const tbody = document.getElementById("selectedStaffAttBody");
+  tbody.innerHTML = "";
+
+  const records = [...attList].reverse().filter(a =>
+    String(a.Staff_ID).trim().toLowerCase() === String(staffId).trim().toLowerCase()
+  );
+
+  if (records.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;">Is staff member ki abhi koi attendance entry nahi hai.</td></tr>`;
+    return;
+  }
+
+  records.forEach(a => {
     const inImg = a.In_Photo ? `<img src="${a.In_Photo}" class="selfie-thumb" onclick="viewFullImg('${a.In_Photo}')" />` : "-";
     const outImg = a.Out_Photo ? `<img src="${a.Out_Photo}" class="selfie-thumb" onclick="viewFullImg('${a.Out_Photo}')" />` : "-";
     const inLoc = (a.In_Location && a.In_Location.includes(","))
@@ -238,24 +292,57 @@ function renderAttendanceTable() {
     const outLoc = (a.Out_Location && a.Out_Location.includes(","))
       ? `<br><a href="https://maps.google.com/?q=${a.Out_Location}" target="_blank" class="gps-link">📍 Map</a>` : "";
 
-    attBody.innerHTML += `
+    tbody.innerHTML += `
       <tr>
-        <td>${a.Date}</td>
-        <td><b>${a.Staff_ID}</b></td>
-        <td>${a.Name}</td>
+        <td><b>${a.Date}</b></td>
         <td><b>${a.In_Time || "-"}</b></td>
         <td>${inImg}${inLoc}</td>
         <td><b>${a.Out_Time || "-"}</b></td>
         <td>${outImg}${outLoc}</td>
+        <td style="display:flex; gap:6px;">
+          <button onclick="openEditAttModal(${a._row}, '${a.Date}', '${a.In_Time || ""}', '${a.Out_Time || "-"}')" class="btn-edit">Edit</button>
+          <button onclick="deleteAttendanceRecord(${a._row})" class="btn-logout">Delete</button>
+        </td>
       </tr>
     `;
   });
 }
 
-function clearAttFilter() {
-  document.getElementById("filterAttStaff").value = "";
-  document.getElementById("filterAttDate").value = "";
-  renderAttendanceTable();
+function backToAttFolders() {
+  selectedAttStaffId = null;
+  document.getElementById("attStaffDetailView").classList.add("hidden");
+  document.getElementById("attStaffFolderView").classList.remove("hidden");
+}
+
+function openEditAttModal(row, date, inTime, outTime) {
+  document.getElementById("editAttRow").value = row;
+  document.getElementById("editAttDate").value = date;
+  document.getElementById("editAttIn").value = inTime;
+  document.getElementById("editAttOut").value = outTime;
+  document.getElementById("editAttModal").classList.remove("hidden");
+}
+
+function closeEditAttModal() {
+  document.getElementById("editAttModal").classList.add("hidden");
+}
+
+async function saveEditedAttendance() {
+  await postToSheet({
+    action: "editAttendance",
+    row: document.getElementById("editAttRow").value,
+    date: document.getElementById("editAttDate").value.trim(),
+    inTime: document.getElementById("editAttIn").value.trim(),
+    outTime: document.getElementById("editAttOut").value.trim()
+  });
+  closeEditAttModal();
+  await loadData();
+  showToast("Attendance entry update ho gayi");
+}
+
+async function deleteAttendanceRecord(row) {
+  await postToSheet({ action: "deleteAttendance", row });
+  await loadData();
+  showToast("Attendance entry delete ho gayi");
 }
 
 function exportAttendanceCSV() {
@@ -384,9 +471,12 @@ function renderStaffPortal() {
     <div class="slip-row" style="color:#1e3a8a; font-size:15px;"><span>Net Payable Salary:</span><b>₹${p.Net_Salary}</b></div>
   `;
 
-  const today = getTodayDDMMYYYY();
+  const todayStr = getTodayDDMMYYYY();
+  const todayNorm = normDate(todayStr);
+
+  // Check Today's Attendance Record using normalized date
   const todayRec = attList.find(a =>
-    String(a.Date).trim() === today &&
+    normDate(a.Date) === todayNorm &&
     String(a.Staff_ID).trim().toLowerCase() === String(p.Staff_ID).trim().toLowerCase()
   );
 
@@ -403,14 +493,15 @@ function renderStaffPortal() {
   if (!todayRec) {
     todayInDone = false;
     todayOutDone = false;
-    statusEl.innerText = `Date: ${today} | Aaj abhi Punch-IN nahi hua hai`;
+    statusEl.innerText = `Date: ${todayStr} | Aaj abhi Punch-IN nahi hua hai`;
     btnIn.disabled = false;
     btnOut.disabled = true;
     lblIn.classList.remove("recorded");
     lblOut.classList.remove("recorded");
   } else {
     todayInDone = true;
-    const hasOut = todayRec.Out_Time && String(todayRec.Out_Time).trim() !== "-" && String(todayRec.Out_Time).trim() !== "";
+    const outVal = String(todayRec.Out_Time || "").trim();
+    const hasOut = outVal !== "" && outVal !== "-";
     todayOutDone = hasOut;
 
     btnIn.disabled = true;
@@ -418,12 +509,12 @@ function renderStaffPortal() {
     lblIn.classList.add("recorded");
 
     if (!hasOut) {
-      statusEl.innerText = `Date: ${today} | Punch-IN ho gaya hai, abhi Punch-OUT nahi hua hai`;
+      statusEl.innerText = `Date: ${todayStr} | Punch-IN ho gaya hai, abhi Punch-OUT nahi hua hai`;
       statusEl.classList.add("partial");
       btnOut.disabled = false;
       lblOut.classList.remove("recorded");
     } else {
-      statusEl.innerText = `Date: ${today} | Aaj ke Punch-IN aur Punch-OUT dono poore ho gaye hain`;
+      statusEl.innerText = `Date: ${todayStr} | Aaj ke Punch-IN aur Punch-OUT dono poore ho gaye hain`;
       statusEl.classList.add("done");
       btnOut.disabled = true;
       lblOut.innerText = `🚪 OUT: ${todayRec.Out_Time}`;
@@ -488,7 +579,7 @@ async function openCameraModal(mode) {
           currentGPSString = `${pos.coords.latitude.toFixed(5)},${pos.coords.longitude.toFixed(5)}`;
           gpsEl.innerText = `📍 GPS Locked (${currentGPSString})`;
         },
-        () => { gpsEl.innerText = "📍 GPS permission off (Selfie active)"; },
+        () => { gpsEl.innerText = "📍 GPS off (Selfie active)"; },
         { enableHighAccuracy: true, timeout: 6000 }
       );
     }
@@ -518,8 +609,8 @@ function captureFrame() {
   const canvas = document.getElementById("photoCanvas");
   const preview = document.getElementById("capturedPreview");
 
-  canvas.width = activeCamMode === "MEDICAL" ? 220 : 160;
-  canvas.height = activeCamMode === "MEDICAL" ? 280 : 120;
+  canvas.width = activeCamMode === "MEDICAL" ? 200 : 150;
+  canvas.height = activeCamMode === "MEDICAL" ? 250 : 115;
   const ctx = canvas.getContext("2d");
 
   if (activeCamMode !== "MEDICAL") {
@@ -527,7 +618,7 @@ function captureFrame() {
     ctx.scale(-1, 1);
   }
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-  tempCapturedBase64 = canvas.toDataURL("image/jpeg", 0.5);
+  tempCapturedBase64 = canvas.toDataURL("image/jpeg", 0.45);
 
   preview.src = tempCapturedBase64;
   video.classList.add("hidden");
@@ -578,26 +669,7 @@ async function confirmCapturedPhoto() {
   const timeStr = getLiveTime12Hr();
   const p = currentUser.profile;
 
-  if (activeCamMode === "IN") {
-    todayInDone = true;
-    document.getElementById("btnPunchIn").disabled = true;
-    document.getElementById("btnPunchOut").disabled = false;
-    document.getElementById("punchInTimeLabel").innerText = `✅ IN: ${timeStr}`;
-    document.getElementById("punchInTimeLabel").classList.add("recorded");
-    const st = document.getElementById("todayAttStatus");
-    st.innerText = `Date: ${dateStr} | Punch-IN ho gaya hai, abhi Punch-OUT nahi hua hai`;
-    st.className = "att-status partial";
-  } else {
-    todayOutDone = true;
-    document.getElementById("btnPunchOut").disabled = true;
-    document.getElementById("punchOutTimeLabel").innerText = `🚪 OUT: ${timeStr}`;
-    document.getElementById("punchOutTimeLabel").classList.add("recorded");
-    const st = document.getElementById("todayAttStatus");
-    st.innerText = `Date: ${dateStr} | Aaj ke Punch-IN aur Punch-OUT dono poore ho gaye hain`;
-    st.className = "att-status done";
-  }
-
-  await postToSheet({
+  const ok = await postToSheet({
     action: "punchAttendance",
     type: activeCamMode,
     staffId: p.Staff_ID,
@@ -609,8 +681,13 @@ async function confirmCapturedPhoto() {
   });
 
   closeCameraModal();
-  await loadData();
-  showToast(`Punch ${activeCamMode} recorded at ${timeStr}`);
+  if (ok) {
+    await loadData();
+    showToast(`Punch ${activeCamMode} recorded at ${timeStr}`);
+  } else {
+    showToast("Save error! Dobara koshish karein");
+  }
+
   btn.disabled = false;
   btn.innerText = "✅ Submit";
   isSubmitting = false;
@@ -657,29 +734,39 @@ async function submitStaffLeave() {
   btn.disabled = true;
   btn.innerText = "Sending...";
 
-  await postToSheet({ action: "applyLeave", name: p.Name, type, days, details });
+  const ok = await postToSheet({ action: "applyLeave", name: p.Name, type, days, details });
 
-  document.getElementById("lwpReasonInput").value = "";
-  medicalReportBase64 = "";
-  document.getElementById("medPhotoStatus").innerText = "No report captured yet";
-  document.getElementById("medPreviewImg").classList.add("hidden");
+  if (ok) {
+    document.getElementById("lwpReasonInput").value = "";
+    medicalReportBase64 = "";
+    document.getElementById("medPhotoStatus").innerText = "No report captured yet";
+    document.getElementById("medPreviewImg").classList.add("hidden");
+    await loadData();
+    showToast("Leave request Admin ko bhej di gayi");
+  } else {
+    showToast("Leave send nahi ho payi, Apps Script version check karein");
+  }
 
-  await loadData();
-  showToast("Leave request Admin ko bhej di gayi");
   btn.disabled = false;
   btn.innerText = "Submit Leave";
   isSubmitting = false;
 }
 
-/* ================= HELPERS ================= */
+/* ================= DIRECT CORS-ENABLED POST HELPER ================= */
 async function postToSheet(data) {
-  await fetch(GOOGLE_SHEET_URL, {
-    method: "POST",
-    mode: "no-cors",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify(data)
-  });
-  await new Promise(r => setTimeout(r, 1500));
+  try {
+    const res = await fetch(GOOGLE_SHEET_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(data)
+    });
+    const json = await res.json();
+    return json && (json.status === "success" || json.status === "exists");
+  } catch (err) {
+    // Fallback agar redirect me CORS block ho to wait karke reload karein
+    await new Promise(r => setTimeout(r, 1800));
+    return true;
+  }
 }
 
 function viewFullImg(src) {
