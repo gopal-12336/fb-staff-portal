@@ -79,7 +79,6 @@
 
     <!-- Admin Tab 2: Staff-Wise Attendance Folder & Detail View -->
     <section id="adminAttTab" class="tab-content hidden">
-      <!-- View A: List of All Staff Members -->
       <div id="attStaffFolderView">
         <div class="filter-bar">
           <input type="text" id="searchAttStaffCard" placeholder="Search staff member by name or ID..." onkeyup="renderStaffAttendanceFolders()" />
@@ -88,7 +87,6 @@
         <div id="staffAttCardsGrid" class="staff-folder-grid"></div>
       </div>
 
-      <!-- View B: Selected Staff Member's Attendance History (Edit / Delete) -->
       <div id="attStaffDetailView" class="hidden">
         <div class="detail-header-bar">
           <button onclick="backToAttFolders()" class="btn-edit">← Back to All Staff</button>
@@ -194,14 +192,12 @@
     </header>
 
     <div class="staff-layout">
-      <!-- Profile Card -->
       <div class="profile-card">
         <h3>My Profile & Salary</h3>
         <div id="myProfileDetails"></div>
         <button onclick="openMySlip()" style="width:100%; margin-top:12px;">📄 View / Print Salary Slip</button>
       </div>
 
-      <!-- Direct Punch IN / OUT Card with Real-Time Clock & GPS -->
       <div class="profile-card">
         <h3>Today's Attendance (Selfie + GPS)</h3>
         <div id="todayAttStatus" class="att-status">Loading status...</div>
@@ -220,7 +216,6 @@
       </div>
     </div>
 
-    <!-- Staff Leave & Holidays Section -->
     <section class="tab-content">
       <div class="form-card">
         <h3>Apply for Leave</h3>
@@ -264,6 +259,17 @@
         </table>
       </div>
     </section>
+  </div>
+
+  <!-- ================= HOLIDAY NOTICE POPUP (STAFF) ================= -->
+  <div id="holidayNoticeModal" class="modal hidden">
+    <div class="modal-content" style="text-align:center; border-top: 5px solid #f59e0b;">
+      <div class="school-monogram">GSPS</div>
+      <h3 style="color:#1e3a8a; margin-bottom:6px;">📢 School Holiday Notice</h3>
+      <p style="font-size:12.5px; color:#64748b; margin-bottom:14px;">Gyan Sagar Public School, Gulganj</p>
+      <div id="holidayNoticeContent" style="background:#fef3c7; border:1px solid #fcd34d; padding:14px; border-radius:8px; color:#92400e; font-size:14px; line-height:1.6;"></div>
+      <button onclick="closeHolidayPopup()" style="width:100%; margin-top:16px; background:#1e3a8a; padding:11px;">Close</button>
+    </div>
   </div>
 
   <!-- ================= SMART CAMERA MODAL ================= -->
