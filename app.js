@@ -16,6 +16,7 @@ let clockInterval = null;
 let todayInDone = false;
 let todayOutDone = false;
 let selectedAttStaffId = null;
+let holidayPopupShown = false;
 
 function showToast(msg) {
   const t = document.getElementById("toast");
@@ -25,7 +26,6 @@ function showToast(msg) {
   window._toastTimer = setTimeout(() => t.classList.add("hidden"), 2600);
 }
 
-// Universal Date Normalizer (matches 04/12/2026 and 4/12/2026 equally)
 function normDate(d) {
   const parts = String(d || "").trim().split(/[\/\-]/);
   if (parts.length !== 3) return String(d || "").trim();
@@ -99,12 +99,33 @@ async function login() {
     document.getElementById("staffDashboard").classList.remove("hidden");
     renderStaffPortal();
     startLivePunchClocks();
+    checkAndShowHolidayPopup();
   } catch (e) {
     showToast("Network error! Dobara koshish karein");
   } finally {
     btn.disabled = false;
     btn.innerText = "Login to Portal";
   }
+}
+
+function checkAndShowHolidayPopup() {
+  if (holidayPopupShown || !holidayList || holidayList.length === 0) return;
+  const latest = holidayList[holidayList.length - 1];
+  const seenKey = `gsps_seen_hol_${latest.Date}_${latest.Occasion}`;
+  if (localStorage.getItem(seenKey)) return;
+
+  holidayPopupShown = true;
+  document.getElementById("holidayNoticeContent").innerHTML = `
+    <div style="font-size:16px; font-weight:700; margin-bottom:4px;">📅 ${latest.Date}</div>
+    <div style="font-size:15px; font-weight:600;">${latest.Occasion}</div>
+    <div style="font-size:12.5px; margin-top:4px;">(${latest.Type})</div>
+  `;
+  document.getElementById("holidayNoticeModal").classList.remove("hidden");
+  localStorage.setItem(seenKey, "1");
+}
+
+function closeHolidayPopup() {
+  document.getElementById("holidayNoticeModal").classList.add("hidden");
 }
 
 function logout() {
@@ -134,6 +155,7 @@ async function loadData(notify = false) {
   } else {
     currentUser.profile = staffList.find(s => String(s.Staff_ID).trim().toLowerCase() === String(currentUser.profile.Staff_ID).trim().toLowerCase()) || currentUser.profile;
     renderStaffPortal();
+    checkAndShowHolidayPopup();
   }
   if (notify) showToast("Data synced");
 }
@@ -166,7 +188,6 @@ function renderAdminDashboard() {
 
   renderStaffAttendanceFolders();
 
-  // Leaves Table
   const leaveBody = document.getElementById("adminLeaveBody");
   leaveBody.innerHTML = "";
   let pendingCount = 0;
@@ -201,7 +222,6 @@ function renderAdminDashboard() {
     `;
   });
 
-  // Holidays Table
   const holBody = document.getElementById("adminHolidayBody");
   holBody.innerHTML = "";
   holidayList.forEach(h => {
@@ -225,7 +245,6 @@ function renderAdminDashboard() {
   document.getElementById("todayPresent").innerText = todayCount;
 }
 
-/* Staff-Wise Attendance Folder View (Admin) */
 function renderStaffAttendanceFolders() {
   const grid = document.getElementById("staffAttCardsGrid");
   if (!grid) return;
@@ -245,8 +264,10 @@ function renderStaffAttendanceFolders() {
   filteredStaff.forEach(s => {
     const records = attList.filter(a => String(a.Staff_ID).trim().toLowerCase() === String(s.Staff_ID).trim().toLowerCase());
     const todayRec = records.find(a => normDate(a.Date) === todayNorm);
+    const inTxt = todayRec && todayRec.In_Time ? todayRec.In_Time : "-";
+    const outTxt = todayRec && todayRec.Out_Time && todayRec.Out_Time !== "-" ? ` | OUT ${todayRec.Out_Time}` : "";
     const todayBadge = todayRec
-      ? `<span style="color:#059669;">✅ Today: IN ${todayRec.In_Time}${todayRec.Out_Time && todayRec.Out_Time !== "-" ? " | OUT " + todayRec.Out_Time : ""}</span>`
+      ? `<span style="color:#059669;">✅ Today: IN ${inTxt}${outTxt}</span>`
       : `<span style="color:#dc2626;">Absent Today</span>`;
 
     grid.innerHTML += `
@@ -287,10 +308,10 @@ function openStaffAttendanceDetail(staffId) {
   records.forEach(a => {
     const inImg = a.In_Photo ? `<img src="${a.In_Photo}" class="selfie-thumb" onclick="viewFullImg('${a.In_Photo}')" />` : "-";
     const outImg = a.Out_Photo ? `<img src="${a.Out_Photo}" class="selfie-thumb" onclick="viewFullImg('${a.Out_Photo}')" />` : "-";
-    const inLoc = (a.In_Location && a.In_Location.includes(","))
-      ? `<br><a href="https://maps.google.com/?q=${a.In_Location}" target="_blank" class="gps-link">📍 Map</a>` : "";
-    const outLoc = (a.Out_Location && a.Out_Location.includes(","))
-      ? `<br><a href="https://maps.google.com/?q=${a.Out_Location}" target="_blank" class="gps-link">📍 Map</a>` : "";
+    const inLoc = (a.In_Location && String(a.In_Location).includes(","))
+      ? `<br><a href="https://www.google.com/maps?q=${encodeURIComponent(a.In_Location)}" target="_blank" class="gps-link">📍 Map</a>` : "";
+    const outLoc = (a.Out_Location && String(a.Out_Location).includes(","))
+      ? `<br><a href="https://www.google.com/maps?q=${encodeURIComponent(a.Out_Location)}" target="_blank" class="gps-link">📍 Map</a>` : "";
 
     tbody.innerHTML += `
       <tr>
@@ -447,7 +468,7 @@ async function addHoliday() {
   document.getElementById("holDate").value = "";
   document.getElementById("holOccasion").value = "";
   await loadData();
-  showToast("Holiday added");
+  showToast("Holiday added & Staff notice active");
 }
 
 async function deleteHoliday(row) {
@@ -474,7 +495,6 @@ function renderStaffPortal() {
   const todayStr = getTodayDDMMYYYY();
   const todayNorm = normDate(todayStr);
 
-  // Check Today's Attendance Record using normalized date
   const todayRec = attList.find(a =>
     normDate(a.Date) === todayNorm &&
     String(a.Staff_ID).trim().toLowerCase() === String(p.Staff_ID).trim().toLowerCase()
@@ -500,12 +520,13 @@ function renderStaffPortal() {
     lblOut.classList.remove("recorded");
   } else {
     todayInDone = true;
+    const inVal = String(todayRec.In_Time || "").trim() || "Recorded";
     const outVal = String(todayRec.Out_Time || "").trim();
     const hasOut = outVal !== "" && outVal !== "-";
     todayOutDone = hasOut;
 
     btnIn.disabled = true;
-    lblIn.innerText = `✅ IN: ${todayRec.In_Time}`;
+    lblIn.innerText = `✅ IN: ${inVal}`;
     lblIn.classList.add("recorded");
 
     if (!hasOut) {
@@ -517,15 +538,19 @@ function renderStaffPortal() {
       statusEl.innerText = `Date: ${todayStr} | Aaj ke Punch-IN aur Punch-OUT dono poore ho gaye hain`;
       statusEl.classList.add("done");
       btnOut.disabled = true;
-      lblOut.innerText = `🚪 OUT: ${todayRec.Out_Time}`;
+      lblOut.innerText = `🚪 OUT: ${outVal}`;
       lblOut.classList.add("recorded");
     }
 
     if (todayRec.In_Photo) {
-      photoBox.innerHTML += `<div style="text-align:center;"><img src="${todayRec.In_Photo}" class="selfie-thumb" /><br><small>IN</small></div>`;
+      const inMap = (todayRec.In_Location && String(todayRec.In_Location).includes(","))
+        ? `<br><a href="https://www.google.com/maps?q=${encodeURIComponent(todayRec.In_Location)}" target="_blank" class="gps-link">📍 Map</a>` : "";
+      photoBox.innerHTML += `<div style="text-align:center;"><img src="${todayRec.In_Photo}" class="selfie-thumb" /><br><small>IN</small>${inMap}</div>`;
     }
     if (todayRec.Out_Photo) {
-      photoBox.innerHTML += `<div style="text-align:center;"><img src="${todayRec.Out_Photo}" class="selfie-thumb" /><br><small>OUT</small></div>`;
+      const outMap = (todayRec.Out_Location && String(todayRec.Out_Location).includes(","))
+        ? `<br><a href="https://www.google.com/maps?q=${encodeURIComponent(todayRec.Out_Location)}" target="_blank" class="gps-link">📍 Map</a>` : "";
+      photoBox.innerHTML += `<div style="text-align:center;"><img src="${todayRec.Out_Photo}" class="selfie-thumb" /><br><small>OUT</small>${outMap}</div>`;
     }
   }
 
@@ -744,7 +769,7 @@ async function submitStaffLeave() {
     await loadData();
     showToast("Leave request Admin ko bhej di gayi");
   } else {
-    showToast("Leave send nahi ho payi, Apps Script version check karein");
+    showToast("Leave send nahi ho payi");
   }
 
   btn.disabled = false;
@@ -752,7 +777,6 @@ async function submitStaffLeave() {
   isSubmitting = false;
 }
 
-/* ================= DIRECT CORS-ENABLED POST HELPER ================= */
 async function postToSheet(data) {
   try {
     const res = await fetch(GOOGLE_SHEET_URL, {
@@ -763,7 +787,6 @@ async function postToSheet(data) {
     const json = await res.json();
     return json && (json.status === "success" || json.status === "exists");
   } catch (err) {
-    // Fallback agar redirect me CORS block ho to wait karke reload karein
     await new Promise(r => setTimeout(r, 1800));
     return true;
   }
