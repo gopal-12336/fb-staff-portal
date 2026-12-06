@@ -1,3 +1,4 @@
+// YAHAN FUTURE BUILD ENGLISH SCHOOL KE APPS SCRIPT KA WEB APP URL PASTE KAREIN
 const GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbzw88FxKNPsA0jsM2jFailz7L6O4bcqsSnfNC8PH-_Ye2wp5lfurYyuK5F6fOCSSQlIvQ/exec";
 
 let currentUser = null;
@@ -69,7 +70,7 @@ async function login() {
   btn.innerText = "Connecting...";
 
   try {
-    if (user.toLowerCase() === "admin" && pass === "gsps123") {
+    if (user.toLowerCase() === "admin" && pass === "fbes123") {
       currentUser = { role: "admin" };
       document.getElementById("loginBox").classList.add("hidden");
       document.getElementById("adminDashboard").classList.remove("hidden");
@@ -111,7 +112,7 @@ async function login() {
 function checkAndShowHolidayPopup() {
   if (holidayPopupShown || !holidayList || holidayList.length === 0) return;
   const latest = holidayList[holidayList.length - 1];
-  const seenKey = `gsps_seen_hol_${latest.Date}_${latest.Occasion}`;
+  const seenKey = `fbes_seen_hol_${latest.Date}_${latest.Occasion}`;
   if (localStorage.getItem(seenKey)) return;
 
   holidayPopupShown = true;
@@ -374,7 +375,7 @@ function exportAttendanceCSV() {
   const blob = new Blob([csv], { type: "text/csv" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = `GSPS_Attendance_${getTodayDDMMYYYY().replace(/\//g, "-")}.csv`;
+  link.download = `FBES_Attendance_${getTodayDDMMYYYY().replace(/\//g, "-")}.csv`;
   link.click();
 }
 
