@@ -1,20 +1,25 @@
 * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; margin: 0; padding: 0; }
-body { background: #f1f5f9; color: #1e293b; }
+body { background: #f1f5f9; color: #1e293b; min-height: 100vh; display: flex; flex-direction: column; }
 .hidden { display: none !important; }
 
 /* Silent Toast Notification */
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 11px 22px; border-radius: 30px; font-size: 13.5px; font-weight: 600; z-index: 9999; box-shadow: 0 6px 20px rgba(0,0,0,0.25); }
 
-/* Monogram Logo */
-.school-monogram { width: 58px; height: 58px; border-radius: 50%; background: linear-gradient(135deg, #1e3a8a, #f59e0b); color: #fff; font-weight: 800; font-size: 16px; display: flex; align-items: center; justify-content: center; margin: 0 auto 10px; border: 3px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.15); }
-.school-monogram.sm { width: 42px; height: 42px; font-size: 13px; margin: 0; border-width: 2px; }
+/* Logo & Banner */
+.school-logo { width: 66px; height: 66px; border-radius: 50%; object-fit: cover; border: 3px solid #f59e0b; background: #fff; margin: 0 auto 10px; display: block; box-shadow: 0 4px 10px rgba(0,0,0,0.15); }
+.school-logo.sm { width: 44px; height: 44px; margin: 0; border-width: 2px; }
+.school-monogram { width: 58px; height: 58px; border-radius: 50%; background: linear-gradient(135deg, #1e3a8a, #f59e0b); color: #fff; font-weight: 800; font-size: 15px; display: flex; align-items: center; justify-content: center; margin: 0 auto 10px; border: 3px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.15); }
+.school-monogram.sm { width: 44px; height: 44px; font-size: 12.5px; margin: 0; border-width: 2px; }
 .brand-wrap { display: flex; align-items: center; gap: 12px; }
 
+.banner-strip { padding: 16px 25px 0; }
+.banner-strip img { width: 100%; max-height: 170px; object-fit: cover; border-radius: 10px; box-shadow: 0 3px 10px rgba(0,0,0,0.08); border: 2px solid #fff; }
+
 /* Login */
-.login-container { height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #1e3a8a, #2563eb); padding: 15px; }
-.login-card { background: #fff; padding: 30px; border-radius: 12px; width: 100%; max-width: 390px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
+.login-container { flex: 1; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #1e3a8a, #2563eb); padding: 20px; }
+.login-card { background: #fff; padding: 30px; border-radius: 12px; width: 100%; max-width: 400px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
 .login-card h2 { color: #1e3a8a; margin-bottom: 4px; font-size: 20px; }
-.login-card p { font-size: 12.5px; color: #64748b; margin-bottom: 18px; }
+.login-card p { font-size: 12px; color: #64748b; margin-bottom: 18px; }
 .login-card input { width: 100%; padding: 11px; margin-bottom: 12px; border: 1px solid #cbd5e1; border-radius: 6px; }
 .login-card button { width: 100%; padding: 11px; background: #1e3a8a; color: #fff; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; }
 .login-card small { display: block; margin-top: 15px; color: #475569; font-size: 12px; line-height: 1.5; }
@@ -41,7 +46,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .tab-btn { background: #e2e8f0; color: #334155; display: flex; align-items: center; gap: 6px; }
 .tab-btn.active { background: #1e3a8a; color: #fff; }
 .pill-count { background: #dc2626; color: #fff; font-size: 11px; padding: 1px 7px; border-radius: 12px; }
-.tab-content { padding: 10px 25px 30px; }
+.tab-content { padding: 10px 25px 30px; flex: 1; }
 .filter-bar { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
 .filter-bar input { flex: 1; min-width: 200px; background: #fff; }
 
@@ -71,7 +76,7 @@ input, select { padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; fo
 .att-status { background: #eff6ff; color: #1e40af; padding: 11px; border-radius: 6px; font-size: 13.5px; font-weight: 700; text-align: center; }
 .att-status.done { background: #dcfce7; color: #166534; }
 .att-status.partial { background: #fef3c7; color: #92400e; }
-.att-photo-preview { display: flex; justify-content: center; gap: 15px; margin-top: 12px; }
+.att-photo-preview { display: flex; justify-content: center; gap: 18px; margin-top: 12px; }
 
 /* Punch Grid & Real Time Clock */
 .punch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -85,7 +90,7 @@ video { width: 100%; height: 100%; object-fit: cover; }
 .punch-btns { display: flex; gap: 10px; }
 .punch-btns button { flex: 1; padding: 12px; font-size: 14px; }
 .selfie-thumb { width: 46px; height: 46px; border-radius: 6px; object-fit: cover; border: 1px solid #cbd5e1; cursor: pointer; }
-.gps-link { display: inline-block; font-size: 11px; color: #2563eb; text-decoration: none; font-weight: 600; margin-top: 3px; }
+.gps-link { display: inline-block; font-size: 11.5px; color: #2563eb; text-decoration: none; font-weight: 700; margin-top: 3px; }
 
 .status-approved { color: #059669; font-weight: bold; }
 .status-rejected { color: #dc2626; font-weight: bold; }
@@ -96,10 +101,12 @@ video { width: 100%; height: 100%; object-fit: cover; }
 .modal-content { background: #fff; padding: 22px; border-radius: 10px; width: 100%; max-width: 470px; max-height: 90vh; overflow-y: auto; }
 .slip-header { text-align: center; border-bottom: 2px solid #1e3a8a; padding-bottom: 10px; margin-bottom: 15px; }
 .slip-header h2 { color: #1e3a8a; font-size: 18px; }
-.slip-header p { font-size: 12px; color: #475569; }
+.slip-header p { font-size: 11.5px; color: #475569; }
 .slip-header h4 { margin-top: 8px; background: #eff6ff; padding: 4px; }
 .slip-row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px dashed #cbd5e1; font-size: 14px; }
 .slip-footer { margin-top: 35px; text-align: right; font-size: 13px; font-weight: 600; }
+
+.site-footer { background: #0f172a; color: #cbd5e1; text-align: center; padding: 12px; font-size: 12px; margin-top: auto; }
 
 @media print {
   body * { visibility: hidden; }
